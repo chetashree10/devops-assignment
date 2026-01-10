@@ -8,15 +8,14 @@ pipeline {
     }
 
     options {
-        skipDefaultCheckout true // We handle checkout manually
-        buildDiscarder(logRotator(numToKeepStr: '10')) // Keep last 10 builds
+        skipDefaultCheckout true
     }
 
     stages {
         stage('Clean Workspace') {
             steps {
                 script {
-                    // Force wipe workspace to prevent git issues
+                    echo "Deleting existing workspace..."
                     deleteDir()
                 }
             }
@@ -42,21 +41,17 @@ pipeline {
 
         stage('Build Docker Image') {
             steps {
-                sh """
-                docker build -t $APP_NAME:$APP_VERSION ./app/sample-spring-boot-app
-                """
+                sh "docker build -t $APP_NAME:$APP_VERSION ./app/sample-spring-boot-app"
             }
         }
 
         stage('Run Docker Container') {
             steps {
                 sh """
-                # Stop existing container if running
                 if [ \$(docker ps -q -f name=$APP_NAME) ]; then
                     docker stop $APP_NAME
                     docker rm $APP_NAME
                 fi
-                # Run new container
                 docker run -d --name $APP_NAME -p 8082:8080 $APP_NAME:$APP_VERSION
                 """
             }
@@ -70,11 +65,7 @@ pipeline {
     }
 
     post {
-        success {
-            echo "Pipeline completed successfully!"
-        }
-        failure {
-            echo "Pipeline failed. Check logs for details."
-        }
+        success { echo "Pipeline succeeded!" }
+        failure { echo "Pipeline failed. Check logs!" }
     }
 }
