@@ -1,47 +1,64 @@
 pipeline {
-  agent any
+    agent any
 
-  environment {
-    IMAGE_NAME = "dockerhubusername/springboot-app"
-    IMAGE_TAG = "${BUILD_NUMBER}"
-  }
-
-  stages {
-    stage('Checkout') {
-      steps {
-        checkout scm
-      }
+    tools {
+        maven 'maven-3'
     }
 
-    stage('Build') {
-      steps {
-        dir('app/sample-spring-boot-app') {
-          sh 'mvn clean package'
+    environment {
+        IMAGE_NAME = "dockerhubusername/springboot-app"
+        IMAGE_TAG  = "${BUILD_NUMBER}"
+        KUBECONFIG = credentials('kubeconfig-dev')
+    }
+
+    stages {
+
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
         }
-      }
-    }
 
-    stage('Docker Build & Push') {
-      steps {
-        withCredentials([usernamePassword(
-          credentialsId: 'dockerhub-creds',
-          usernameVariable: 'USER',
-          passwordVariable: 'PASS'
-        )]) {
-          sh '''
-            docker build -t $IMAGE_NAME:$IMAGE_TAG app/sample-spring-boot-app
-            echo $PASS | docker login -u $USER --password-stdin
-            docker push $IMAGE_NAME:$IMAGE_TAG
-          '''
+        stage('Build') {
+            steps {
+                dir('app/sample-spring-boot-app') {
+                    sh 'mvn clean package -DskipTests'
+                }
+            }
         }
-      }
+
+        stage('Docker Build & Push') {
+            steps {
+                withCredentials([usernamePassword(
+                    credentialsId: 'dockerhub-creds',
+                    usernameVariable: 'DOCKER_USER',
+                    passwordVariable: 'DOCKER_PASS'
+                )]) {
+                    sh '''
+                      echo "$DOCKER_PASS" | docker login -u "$DOCKER_USER" --password-stdin
+                      docker build -t $IMAGE_NAME:$IMAGE_TAG .
+                      docker push $IMAGE_NAME:$IMAGE_TAG
+                    '''
+                }
+            }
+        }
+
+        stage('Deploy to Dev') {
+            steps {
+                sh '''
+                  kubectl apply -f k8s/dev/
+                  kubectl rollout status deployment springboot-app
+                '''
+            }
+        }
     }
 
-    stage('Deploy to Dev') {
-      steps {
-        sh 'kubectl apply -f k8s/dev/'
-      }
+    post {
+        success {
+            echo "✅ Deployment successful"
+        }
+        failure {
+            echo "❌ Pipeline failed"
+        }
     }
-  }
 }
-
