@@ -7,7 +7,6 @@ pipeline {
     }
 
     stages {
-
         stage('Checkout') {
             steps {
                 checkout scm
@@ -16,9 +15,9 @@ pipeline {
 
         stage('Build Maven') {
             steps {
-                // Build Maven inside a temporary Maven Docker container
+                // Run Maven inside Maven Docker container
                 sh '''
-                    docker run --rm \
+                docker run --rm \
                     -v $PWD:/app \
                     -w /app/app/sample-spring-boot-app \
                     maven:3.9.6-eclipse-temurin-17 \
@@ -62,11 +61,7 @@ pipeline {
     }
 
     post {
-        success {
-            echo "✅ Pipeline executed successfully"
-        }
-        failure {
-            echo "❌ Pipeline failed"
-        }
+        success { echo "✅ Pipeline executed successfully" }
+        failure { echo "❌ Pipeline failed" }
     }
 }
