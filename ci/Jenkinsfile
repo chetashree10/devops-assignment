@@ -1,64 +1,55 @@
 pipeline {
     agent any
 
-    tools {
-        maven 'apache-maven-3.9.12'
-    }
-
     environment {
-        IMAGE_NAME = "dockerhubusername/springboot-app"
-        IMAGE_TAG  = "${BUILD_NUMBER}"
-        KUBECONFIG = credentials('kubeconfig-dev')
+        IMAGE = "chetashree10/devops-assignment"
+        TAG = "v1"
     }
 
     stages {
 
         stage('Checkout') {
             steps {
-                checkout scm
+                git 'https://github.com/chetashree10/devops-assignment.git'
             }
         }
 
-        stage('Build') {
+        stage('Build Maven') {
             steps {
-                dir('app/sample-spring-boot-app') {
-                    sh 'mvn clean package -DskipTests'
-                }
+                sh 'mvn clean package -DskipTests'
             }
         }
 
-        stage('Docker Build & Push') {
+        stage('Build Docker Image') {
+            steps {
+                sh '''
+                docker build -t $IMAGE:$TAG .
+                '''
+            }
+        }
+
+        stage('Docker Login') {
             steps {
                 withCredentials([usernamePassword(
-                    credentialsId: 'dockerhub-creds',
+                    credentialsId: 'dockerhub',
                     usernameVariable: 'DOCKER_USER',
                     passwordVariable: 'DOCKER_PASS'
                 )]) {
                     sh '''
-                      echo "$DOCKER_PASS" | docker login -u "$DOCKER_USER" --password-stdin
-                      docker build -t $IMAGE_NAME:$IMAGE_TAG .
-                      docker push $IMAGE_NAME:$IMAGE_TAG
+                    echo "$DOCKER_PASS" | docker login -u "$DOCKER_USER" --password-stdin
                     '''
                 }
             }
         }
 
-        stage('Deploy to Dev') {
+        stage('Push Image') {
             steps {
                 sh '''
-                  kubectl apply -f k8s/dev/
-                  kubectl rollout status deployment springboot-app
+                docker tag $IMAGE:$TAG $IMAGE:latest
+                docker push $IMAGE:$TAG
+                docker push $IMAGE:latest
                 '''
             }
-        }
-    }
-
-    post {
-        success {
-            echo "✅ Deployment successful"
-        }
-        failure {
-            echo "❌ Pipeline failed"
         }
     }
 }
