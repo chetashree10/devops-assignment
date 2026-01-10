@@ -7,59 +7,50 @@ pipeline {
         MAVEN_IMAGE = "maven:3.9.6-eclipse-temurin-17"
     }
 
-    options {
-        skipDefaultCheckout true
-    }
-
     stages {
-        stage('Clean Workspace') {
-            steps {
-                script {
-                    echo "Deleting existing workspace..."
-                    deleteDir()
-                }
-            }
-        }
 
         stage('Checkout SCM') {
             steps {
-                git url: 'https://github.com/chetashree10/devops-assignment.git', branch: 'main'
+                checkout scm
             }
         }
 
         stage('Build Maven') {
             steps {
-                sh """
+                sh '''
                 docker run --rm \
-                  -v \$PWD:/app \
+                  -v "$PWD":/app \
                   -w /app/app/sample-spring-boot-app \
-                  $MAVEN_IMAGE \
+                  maven:3.9.6-eclipse-temurin-17 \
                   mvn clean package -DskipTests
-                """
+                '''
             }
         }
 
         stage('Build Docker Image') {
             steps {
-                sh "docker build -t $APP_NAME:$APP_VERSION ./app/sample-spring-boot-app"
+                sh '''
+                docker build -t springboot-app:1.0 ./app/sample-spring-boot-app
+                '''
             }
         }
 
         stage('Run Docker Container') {
             steps {
-                sh """
-                if [ \$(docker ps -q -f name=$APP_NAME) ]; then
-                    docker stop $APP_NAME
-                    docker rm $APP_NAME
+                sh '''
+                if docker ps -a --format '{{.Names}}' | grep -w springboot-app; then
+                    docker stop springboot-app
+                    docker rm springboot-app
                 fi
-                docker run -d --name $APP_NAME -p 8082:8080 $APP_NAME:$APP_VERSION
-                """
+
+                docker run -d --name springboot-app -p 8082:8080 springboot-app:1.0
+                '''
             }
         }
 
         stage('Verify Docker') {
             steps {
-                sh "docker ps | grep $APP_NAME"
+                sh 'docker ps | grep springboot-app'
             }
         }
     }
