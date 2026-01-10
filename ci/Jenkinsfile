@@ -1,0 +1,47 @@
+pipeline {
+  agent any
+
+  environment {
+    IMAGE_NAME = "dockerhubusername/springboot-app"
+    IMAGE_TAG = "${BUILD_NUMBER}"
+  }
+
+  stages {
+    stage('Checkout') {
+      steps {
+        checkout scm
+      }
+    }
+
+    stage('Build') {
+      steps {
+        dir('app/sample-spring-boot-app') {
+          sh 'mvn clean package'
+        }
+      }
+    }
+
+    stage('Docker Build & Push') {
+      steps {
+        withCredentials([usernamePassword(
+          credentialsId: 'dockerhub-creds',
+          usernameVariable: 'USER',
+          passwordVariable: 'PASS'
+        )]) {
+          sh '''
+            docker build -t $IMAGE_NAME:$IMAGE_TAG app/sample-spring-boot-app
+            echo $PASS | docker login -u $USER --password-stdin
+            docker push $IMAGE_NAME:$IMAGE_TAG
+          '''
+        }
+      }
+    }
+
+    stage('Deploy to Dev') {
+      steps {
+        sh 'kubectl apply -f k8s/dev/'
+      }
+    }
+  }
+}
+

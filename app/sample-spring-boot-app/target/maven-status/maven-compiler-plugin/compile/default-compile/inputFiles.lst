@@ -1,0 +1,3 @@
+/home/jenkins/devops-assignment/app/sample-spring-boot-app/src/main/java/com/example/app/controller/HelloController.java
+/home/jenkins/devops-assignment/app/sample-spring-boot-app/src/main/java/com/example/app/service/KafkaProducerService.java
+/home/jenkins/devops-assignment/app/sample-spring-boot-app/src/main/java/com/example/app/Application.java
