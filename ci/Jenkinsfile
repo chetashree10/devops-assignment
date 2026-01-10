@@ -1,37 +1,48 @@
 pipeline {
-    agent any
+    agent none
 
     environment {
-        IMAGE = "chetashree10/devops-assignment"
-        TAG = "v1"
+        IMAGE_NAME = "chetashree10/springboot-app"
+        IMAGE_TAG  = "${BUILD_NUMBER}"
     }
 
     stages {
 
         stage('Checkout') {
+            agent any
             steps {
-                git branch: 'main', url: 'https://github.com/chetashree10/devops-assignment.git'
+                checkout scm
             }
         }
 
-        stage('Build Maven') {
+        stage('Build with Maven') {
+            agent {
+                docker {
+                    image 'maven:3.9.6-eclipse-temurin-17'
+                    args '-v /var/run/docker.sock:/var/run/docker.sock'
+                }
+            }
             steps {
-                sh 'mvn clean package -DskipTests'
+                dir('app/sample-spring-boot-app') {
+                    sh 'mvn clean package -DskipTests'
+                }
             }
         }
 
         stage('Build Docker Image') {
+            agent any
             steps {
-                sh 'docker build -t $IMAGE:$TAG .'
+                sh 'docker build -t $IMAGE_NAME:$IMAGE_TAG app/sample-spring-boot-app'
             }
         }
 
         stage('Docker Login') {
+            agent any
             steps {
                 withCredentials([usernamePassword(
-                    credentialsId: 'dockerhub',
-                    usernameVariable: 'DOCKER_USER',
-                    passwordVariable: 'DOCKER_PASS'
+                        credentialsId: 'dockerhub-creds',
+                        usernameVariable: 'DOCKER_USER',
+                        passwordVariable: 'DOCKER_PASS'
                 )]) {
                     sh 'echo $DOCKER_PASS | docker login -u $DOCKER_USER --password-stdin'
                 }
@@ -39,13 +50,29 @@ pipeline {
         }
 
         stage('Push Image') {
+            agent any
             steps {
-                sh '''
-                docker tag $IMAGE:$TAG $IMAGE:latest
-                docker push $IMAGE:$TAG
-                docker push $IMAGE:latest
-                '''
+                sh 'docker push $IMAGE_NAME:$IMAGE_TAG'
             }
+        }
+
+        stage('Deploy to Kubernetes') {
+            agent any
+            environment {
+                KUBECONFIG = credentials('kubeconfig-dev')
+            }
+            steps {
+                sh 'kubectl apply -f k8s/dev/'
+            }
+        }
+    }
+
+    post {
+        success {
+            echo "✅ Pipeline executed successfully"
+        }
+        failure {
+            echo "❌ Pipeline failed"
         }
     }
 }
