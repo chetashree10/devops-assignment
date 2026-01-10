@@ -10,7 +10,7 @@ pipeline {
 
         stage('Clean Workspace') {
             steps {
-                deleteDir() // wipes workspace
+                deleteDir()
             }
         }
 
@@ -20,17 +20,16 @@ pipeline {
             }
         }
 
-        stage('Build with Maven') {
-            agent {
-                docker {
-                    image 'maven:3.9.6-eclipse-temurin-17'
-                    args '-v /var/run/docker.sock:/var/run/docker.sock'
-                }
-            }
+        stage('Build Maven') {
             steps {
-                dir('app/sample-spring-boot-app') {
-                    sh 'mvn clean package -DskipTests'
-                }
+                // Use Docker container to build Maven, no agent docker needed
+                sh '''
+                    docker run --rm \
+                    -v $PWD:/app \
+                    -w /app/app/sample-spring-boot-app \
+                    maven:3.9.6-eclipse-temurin-17 \
+                    mvn clean package -DskipTests
+                '''
             }
         }
 
@@ -52,7 +51,7 @@ pipeline {
             }
         }
 
-        stage('Push Image') {
+        stage('Push Docker Image') {
             steps {
                 sh 'docker push $IMAGE_NAME:$IMAGE_TAG'
             }
