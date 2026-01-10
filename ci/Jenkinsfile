@@ -8,12 +8,6 @@ pipeline {
 
     stages {
 
-        stage('Clean Workspace') {
-            steps {
-                deleteDir()
-            }
-        }
-
         stage('Checkout') {
             steps {
                 checkout scm
@@ -22,7 +16,7 @@ pipeline {
 
         stage('Build Maven') {
             steps {
-                // Use Docker container to build Maven, no agent docker needed
+                // Build Maven inside a temporary Maven Docker container
                 sh '''
                     docker run --rm \
                     -v $PWD:/app \
