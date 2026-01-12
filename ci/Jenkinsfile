@@ -3,60 +3,85 @@ pipeline {
 
     environment {
         APP_NAME = "springboot-app"
-        APP_VERSION = "1.0"
-        MAVEN_IMAGE = "maven:3.9.6-eclipse-temurin-17"
+        IMAGE_NAME = "springboot-app:latest"
+        K8S_PATH = "k8s/dev"
+        APP_PATH = "app/sample-spring-boot-app"
     }
 
     stages {
 
-        stage('Checkout SCM') {
+        stage('Verify Git Checkout') {
             steps {
-                checkout scm
+                sh '''
+                echo "Workspace:"
+                pwd
+                echo "Repo files:"
+                ls -l
+                echo "App folder:"
+                ls -l app
+                '''
             }
         }
 
         stage('Build Maven') {
             steps {
-                sh '''
-                docker run --rm \
-                  -v "$PWD":/app \
-                  -w /app/app/sample-spring-boot-app \
-                  maven:3.9.6-eclipse-temurin-17 \
-                  mvn clean package -DskipTests
-                '''
+                dir("${APP_PATH}") {
+                    sh '''
+                    mvn clean package -DskipTests
+                    ls -lh target
+                    '''
+                }
             }
         }
 
         stage('Build Docker Image') {
             steps {
-                sh '''
-                docker build -t springboot-app:1.0 ./app/sample-spring-boot-app
-                '''
+                dir("${APP_PATH}") {
+                    sh '''
+                    docker build -t $IMAGE_NAME .
+                    docker images | grep springboot
+                    '''
+                }
             }
         }
 
         stage('Run Docker Container') {
             steps {
                 sh '''
-                if docker ps -a --format '{{.Names}}' | grep -w springboot-app; then
-                    docker stop springboot-app
-                    docker rm springboot-app
-                fi
-
-                docker run -d --name springboot-app -p 8082:8080 springboot-app:1.0
+                docker rm -f springboot || true
+                docker run -d --name springboot -p 8080:8080 $IMAGE_NAME
+                sleep 10
+                docker ps | grep springboot
                 '''
             }
         }
 
-        stage('Verify Docker') {
+        stage('Verify Application') {
             steps {
-                sh 'docker ps | grep springboot-app'
+                sh '''
+                curl -f http://localhost:8080 || exit 1
+                '''
+            }
+        }
+
+        stage('Deploy to Kubernetes (Minikube)') {
+            steps {
+                sh '''
+                kubectl apply -f ${K8S_PATH}
+                kubectl get ns
+                kubectl get pods -n dev
+                kubectl get svc -n dev
+                '''
             }
         }
     }
 
     post {
-        success { echo "Pipeline succeeded!" }
-        failure { echo "Pipeline failed. Check logs!" }
+        success {
+            echo "✅ CI/CD Pipeline Completed Successfully"
+        }
+        failure {
+            echo "❌ Pipeline Failed"
+        }
     }
 }
